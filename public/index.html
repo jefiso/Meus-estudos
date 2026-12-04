@@ -10,7 +10,8 @@
 <body>
   <header class="topo">
     <a href="#/" class="marca">📚 Meus Estudos <span>CFO 2026</span></a>
-    <nav>
+    <nav hidden>
+      <span id="sync" class="sync"></span>
       <a href="#/" data-rota="inicio">Matérias</a>
       <a href="#/config" data-rota="config">Ajustes</a>
     </nav>
@@ -41,6 +42,7 @@
     </form>
   </dialog>
 
+  <script src="vendor/supabase-2.120.0.js"></script>
   <script src="materias.js"></script>
   <script src="app.js"></script>
 </body>

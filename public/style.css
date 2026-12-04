@@ -140,3 +140,26 @@ textarea {
   dialog { width: 100vw; max-width: 100vw; max-height: 100vh; height: 100%; border-radius: 0; margin: 0; }
   .acoes button { flex: 1; }
 }
+
+.topo nav { align-items: center; }
+.topo nav[hidden] { display: none; }
+.sync { font-size: .8rem; opacity: .85; margin-right: 6px; white-space: nowrap; }
+.sync[data-tipo=erro] { color: #ffd38a; opacity: 1; }
+
+.login {
+  max-width: 380px; margin: 48px auto; display: grid; gap: 12px;
+  background: #fff; border: 1px solid var(--borda); border-radius: var(--raio); padding: 24px;
+}
+.login h1 { margin: 0; font-size: 1.4rem; }
+.login p { margin: 0; color: var(--cinza); font-size: .95rem; }
+.login input { padding: 11px 12px; font-size: 1rem; border: 1px solid var(--borda); border-radius: 10px; }
+.msg-login:empty { display: none; }
+.msg-login.erro { color: #b42318; }
+.msg-login.ok { color: var(--verde); }
+.aviso { margin: 40px auto; max-width: 560px; padding: 16px 20px; border-radius: var(--raio); }
+.aviso.erro { background: #fdecec; color: #b42318; }
+
+@media (max-width: 600px) {
+  .sync { display: none; }
+  .login { margin: 24px auto; }
+}

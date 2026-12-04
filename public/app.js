@@ -1,25 +1,80 @@
 /* Meus Estudos · CFO 2026
- * Site estático: o progresso fica salvo no navegador (localStorage).
+ * Login e progresso na nuvem com o Supabase. Uma cópia fica no navegador para abrir rápido.
  * A avaliação dos resumos é feita pela rota /api/avaliar (servidor), que chama o Claude.
  */
-(function () {
-  "use strict";
 
-  const CHAVE = "meus-estudos-v1";
+(async function () {
+  "use strict";
+  const { createClient } = window.supabase; // biblioteca em public/vendor/ (servida pelo próprio site)
+
+  const CHAVE_BASE = "meus-estudos-v2";
   const NOTA_MINIMA = 7;
   const MIN_CARACTERES = 150;
   const MATERIAS = window.MATERIAS || [];
 
-  // ---------- Estado ----------
-  function carregar() {
-    try {
-      const dados = JSON.parse(localStorage.getItem(CHAVE));
-      if (dados && typeof dados === "object") return { topicos: {}, senha: "", ...dados };
-    } catch (_) { /* dados corrompidos: começa do zero */ }
-    return { topicos: {}, senha: "" };
+  // ---------- Supabase ----------
+  let sb = null;
+  let usuario = null;
+  try {
+    const r = await fetch("/api/config");
+    const cfg = await r.json();
+    if (!r.ok) throw new Error(cfg.erro || "config");
+    sb = createClient(cfg.supabaseUrl, cfg.supabaseKey);
+  } catch (err) {
+    document.getElementById("app").replaceChildren(el("div", { class: "aviso erro" },
+      "O site ainda não está configurado: ", err.message, " Veja o passo a passo no README do GitHub."));
+    return;
   }
-  let estado = carregar();
-  function salvar() { localStorage.setItem(CHAVE, JSON.stringify(estado)); }
+
+  // ---------- Estado ----------
+  let estado = { topicos: {} };
+  const chaveLocal = () => `${CHAVE_BASE}:${usuario.id}`;
+  function carregarLocal() {
+    try {
+      const dados = JSON.parse(localStorage.getItem(chaveLocal()));
+      if (dados && typeof dados.topicos === "object") return dados;
+    } catch (_) { /* cópia local corrompida: ignora */ }
+    return null;
+  }
+
+  // Salva no aparelho na hora, e na nuvem 1 segundo depois da última mudança.
+  let timerNuvem = null;
+  function salvar() {
+    localStorage.setItem(chaveLocal(), JSON.stringify(estado));
+    clearTimeout(timerNuvem);
+    mostrarSync("salvando");
+    timerNuvem = setTimeout(enviarNuvem, 1000);
+  }
+  async function enviarNuvem() {
+    timerNuvem = null;
+    const { error } = await sb.from("progresso")
+      .upsert({ user_id: usuario.id, dados: estado, atualizado_em: new Date().toISOString() });
+    mostrarSync(error ? "erro" : "ok");
+    if (error) console.error(error);
+  }
+  async function baixarNuvem() {
+    const { data, error } = await sb.from("progresso").select("dados").eq("user_id", usuario.id).maybeSingle();
+    if (error) { mostrarSync("erro"); console.error(error); return false; }
+    if (data && data.dados && typeof data.dados.topicos === "object") {
+      estado = { topicos: data.dados.topicos };
+      localStorage.setItem(chaveLocal(), JSON.stringify(estado));
+      mostrarSync("ok");
+      return true;
+    }
+    // Primeira vez na nuvem: leva junto o que já estava salvo neste navegador (versão antiga do site).
+    const antigo = carregarLocal() || (() => {
+      try { const v1 = JSON.parse(localStorage.getItem("meus-estudos-v1")); return v1 && v1.topicos ? { topicos: v1.topicos } : null; } catch (_) { return null; }
+    })();
+    if (antigo) { estado = antigo; salvar(); }
+    return true;
+  }
+  function mostrarSync(tipo) {
+    const n = document.getElementById("sync");
+    if (!n) return;
+    n.dataset.tipo = tipo;
+    n.textContent = { salvando: "Salvando…", ok: "☁️ Salvo", erro: "⚠️ Salvo só neste aparelho" }[tipo] || "";
+  }
+
   function infoTopico(id) {
     if (!estado.topicos[id]) estado.topicos[id] = { estudado: false, concluido: false, resumo: "", avaliacoes: [] };
     return estado.topicos[id];
@@ -153,34 +208,63 @@
   }
 
   function telaConfig() {
-    const senha = el("input", { type: "password", value: estado.senha || "", placeholder: "Senha do site", autocomplete: "current-password" });
     const arquivo = el("input", { type: "file", accept: "application/json", hidden: true, onchange: importar });
     return [el("div", { class: "config" },
       el("div", { class: "cartao" },
-        el("h2", {}, "Senha da avaliação por IA"),
-        el("p", {}, "É a mesma senha que você colocou na variável APP_SENHA na Vercel. Ela impede que outras pessoas usem a sua cota do Claude."),
-        el("div", { class: "linha" }, senha,
-          el("button", { class: "primario", onclick: () => { estado.senha = senha.value; salvar(); alert("Senha salva neste aparelho."); } }, "Salvar"))),
+        el("h2", {}, "Sua conta"),
+        el("p", {}, `Você entrou como ${usuario.email}. Seu progresso fica salvo na nuvem e aparece em qualquer aparelho em que você entrar.`),
+        el("div", { class: "linha" },
+          el("button", { class: "secundario", onclick: async () => { await sb.auth.signOut(); } }, "Sair"))),
       el("div", { class: "cartao" },
         el("h2", {}, "Backup do progresso"),
-        el("p", {}, "O progresso fica salvo só neste navegador. Exporte um backup para levar do computador para o celular (ou o contrário)."),
+        el("p", {}, "Uma cópia extra, em arquivo, por segurança."),
         el("div", { class: "linha" },
           el("button", { class: "secundario", onclick: exportar }, "Exportar backup"),
           el("button", { class: "secundario", onclick: () => arquivo.click() }, "Importar backup"), arquivo)),
       el("div", { class: "cartao" },
         el("h2", {}, "Recomeçar"),
-        el("p", {}, "Apaga todo o progresso e os resumos deste navegador."),
+        el("p", {}, "Apaga todo o progresso e os resumos da sua conta."),
         el("div", { class: "linha" },
           el("button", { class: "perigo", onclick: () => {
             if (confirm("Apagar todo o progresso? Isso não pode ser desfeito.")) {
-              const s = estado.senha; estado = { topicos: {}, senha: s }; salvar(); rotear();
+              estado = { topicos: {} }; salvar(); rotear();
             }
           } }, "Apagar progresso"))))];
   }
 
+  function telaLogin() {
+    const email = el("input", { type: "email", placeholder: "seu@email.com", autocomplete: "email", required: true });
+    const senha = el("input", { type: "password", placeholder: "Senha (mínimo 8 caracteres)", autocomplete: "current-password", minlength: 8, required: true });
+    const msg = el("p", { class: "msg-login" });
+    async function agir(tipo) {
+      msg.className = "msg-login"; msg.textContent = "Aguarde…";
+      const credenciais = { email: email.value.trim(), password: senha.value };
+      if (!credenciais.email || credenciais.password.length < 8) {
+        msg.className = "msg-login erro"; msg.textContent = "Preencha o e-mail e uma senha com pelo menos 8 caracteres."; return;
+      }
+      const { data, error } = tipo === "entrar"
+        ? await sb.auth.signInWithPassword(credenciais)
+        : await sb.auth.signUp({ ...credenciais, options: { emailRedirectTo: location.origin } });
+      if (error) {
+        msg.className = "msg-login erro";
+        msg.textContent = /invalid login/i.test(error.message) ? "E-mail ou senha incorretos."
+          : /not confirmed/i.test(error.message) ? "Confirme seu e-mail pelo link que enviamos antes de entrar."
+          : error.message;
+      } else if (tipo === "criar" && !data.session) {
+        msg.className = "msg-login ok"; msg.textContent = "Conta criada! Abra o link que enviamos para o seu e-mail e depois entre aqui.";
+      }
+    }
+    return [el("form", { class: "login", onsubmit: (e) => { e.preventDefault(); agir("entrar"); } },
+      el("h1", {}, "Entrar"),
+      el("p", {}, "Entre para ver e salvar seu progresso em qualquer aparelho."),
+      email, senha,
+      el("button", { class: "primario", type: "submit" }, "Entrar"),
+      el("button", { class: "secundario", type: "button", onclick: () => agir("criar") }, "Criar conta"),
+      msg)];
+  }
+
   function exportar() {
-    const { senha, ...semSenha } = estado;
-    const blob = new Blob([JSON.stringify(semSenha, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(estado, null, 2)], { type: "application/json" });
     const a = el("a", { href: URL.createObjectURL(blob), download: `meus-estudos-${new Date().toISOString().slice(0, 10)}.json` });
     document.body.append(a); a.click(); a.remove();
   }
@@ -190,7 +274,7 @@
     f.text().then((txt) => {
       const dados = JSON.parse(txt);
       if (!dados || typeof dados.topicos !== "object") throw new Error("formato");
-      estado = { ...dados, senha: estado.senha };
+      estado = { topicos: dados.topicos };
       salvar(); alert("Backup importado!"); location.hash = "#/";
     }).catch(() => alert("Não consegui ler esse arquivo de backup."));
   }
@@ -230,16 +314,15 @@
     if (texto.length < MIN_CARACTERES) {
       return mostrarErro(`O resumo precisa ter pelo menos ${MIN_CARACTERES} caracteres.`);
     }
-    if (!estado.senha) {
-      return mostrarErro("Cadastre a senha do site em Ajustes antes de enviar.");
-    }
     const btn = $("prEnviar");
     btn.disabled = true; btn.textContent = "Avaliando...";
     try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) throw new Error("Sua sessão expirou. Entre de novo.");
       const r = await fetch("/api/avaliar", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-App-Senha": estado.senha },
-        body: JSON.stringify({ materia: atual.m.nome, secao: atual.t.secao, topico: atual.t.titulo, resumo: texto }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ topicoId: atual.t.id, materia: atual.m.nome, secao: atual.t.secao, topico: atual.t.titulo, resumo: texto }),
       });
       const dados = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(dados.erro || `Erro ${r.status}`);
@@ -268,16 +351,25 @@
     const aprovado = a.nota >= NOTA_MINIMA;
     const box = $("prResultado");
     box.className = `resultado ${aprovado ? "aprovado" : "reprovado"}`; box.hidden = false;
-    box.replaceChildren(
+    box.replaceChildren(...[
       el("div", { class: "nota" }, `Nota ${a.nota}/10 · ${aprovado ? "Aprovado ✅" : "Ainda não 🔁"}`),
       el("div", {}, a.comentario),
       lista("Pontos fortes", a.pontos_fortes),
       lista("O que faltou ou está incorreto", a.melhorias),
-      a.data ? el("small", {}, `Avaliado em ${new Date(a.data).toLocaleString("pt-BR")}`) : null);
+      a.data ? el("small", {}, `Avaliado em ${new Date(a.data).toLocaleString("pt-BR")}`) : null,
+    ].flat().filter(Boolean));
   }
 
   // ---------- Rotas ----------
   function rotear() {
+    const nav = document.querySelector(".topo nav");
+    if (!usuario) {
+      nav.hidden = true;
+      document.getElementById("resumoGeral").replaceChildren();
+      document.getElementById("app").replaceChildren(...telaLogin());
+      return;
+    }
+    nav.hidden = false;
     const hash = location.hash.replace(/^#/, "") || "/";
     const partes = hash.split("/").filter(Boolean);
     let tela, rota = "inicio";
@@ -289,5 +381,27 @@
     document.getElementById("app").replaceChildren(...tela);
   }
   window.addEventListener("hashchange", () => { rotear(); window.scrollTo(0, 0); });
-  rotear();
+
+  // Ao voltar para a aba, busca o progresso mais recente (ex.: estudou no celular, abriu no computador).
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "visible" && usuario && !timerNuvem && !dlg.open) {
+      await baixarNuvem(); rotear();
+    }
+  });
+
+  async function entrou(user) {
+    if (usuario && user && usuario.id === user.id) return;
+    usuario = user;
+    if (!usuario) { estado = { topicos: {} }; rotear(); return; }
+    estado = carregarLocal() || { topicos: {} };
+    rotear();                // mostra a cópia local na hora
+    await baixarNuvem();     // e atualiza com a nuvem
+    rotear();
+  }
+  sb.auth.onAuthStateChange((_evento, session) => {
+    // Não chamar o Supabase direto aqui dentro (recomendação da biblioteca): agenda para depois.
+    setTimeout(() => entrou(session ? session.user : null), 0);
+  });
+  const { data: { session } } = await sb.auth.getSession();
+  await entrou(session ? session.user : null);
 })();
