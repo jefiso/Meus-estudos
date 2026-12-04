@@ -1,0 +1,14 @@
+{
+  "name": "meus-estudos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Site para organizar os estudos do edital CFO 2026, com resumos avaliados pelo Claude",
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  },
+  "engines": { "node": ">=20" }
+}

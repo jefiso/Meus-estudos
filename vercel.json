@@ -1,0 +1,6 @@
+{
+  "outputDirectory": "public",
+  "functions": {
+    "api/avaliar.js": { "maxDuration": 60 }
+  }
+}

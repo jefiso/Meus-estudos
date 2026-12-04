@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#1f3a5f" />
+  <title>Meus Estudos · CFO 2026</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topo">
+    <a href="#/" class="marca">📚 Meus Estudos <span>CFO 2026</span></a>
+    <nav>
+      <a href="#/" data-rota="inicio">Matérias</a>
+      <a href="#/config" data-rota="config">Ajustes</a>
+    </nav>
+  </header>
+
+  <section class="resumo-geral" id="resumoGeral"></section>
+
+  <main id="app"></main>
+
+  <!-- Painel do resumo -->
+  <dialog id="painelResumo">
+    <form method="dialog" class="painel" id="formResumo">
+      <header>
+        <div>
+          <small id="prMateria"></small>
+          <h2 id="prTopico"></h2>
+        </div>
+        <button type="button" class="fechar" id="prFechar" aria-label="Fechar">✕</button>
+      </header>
+      <p class="dica">Escreva com suas palavras o que você aprendeu. A IA vai dar uma nota de 0 a 10. Com nota 7 ou mais, o tópico fica <strong>concluído</strong>.</p>
+      <textarea id="prTexto" rows="10" placeholder="Meu resumo sobre este tópico..."></textarea>
+      <div class="contador"><span id="prContador">0</span> caracteres (mínimo 150)</div>
+      <div class="acoes">
+        <button type="button" class="secundario" id="prSalvar">Salvar rascunho</button>
+        <button type="button" class="primario" id="prEnviar">Enviar para avaliação</button>
+      </div>
+      <div id="prResultado" class="resultado" hidden></div>
+    </form>
+  </dialog>
+
+  <script src="materias.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
