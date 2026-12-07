@@ -4,46 +4,75 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#1f3a5f" />
+  <meta name="description" content="Acompanhe seu progresso no edital e organize seus estudos nas matérias do CFO 2026." />
   <title>Meus Estudos · CFO 2026</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;650;700&display=swap" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="topo">
-    <a href="#/" class="marca">📚 Meus Estudos <span>CFO 2026</span></a>
-    <nav hidden>
-      <span id="sync" class="sync"></span>
-      <a href="#/" data-rota="inicio">Matérias</a>
-      <a href="#/config" data-rota="config">Ajustes</a>
-    </nav>
-  </header>
+  <!-- Tela de entrada (preenchida pelo app.js) -->
+  <main class="login-page" id="telaLogin" hidden></main>
 
-  <section class="resumo-geral" id="resumoGeral"></section>
+  <!-- Enquanto confere se você já entrou -->
+  <div class="carregando" id="carregando">Carregando…</div>
 
-  <main id="app"></main>
-
-  <!-- Painel do resumo -->
-  <dialog id="painelResumo">
-    <form method="dialog" class="painel" id="formResumo">
-      <header>
-        <div>
-          <small id="prMateria"></small>
-          <h2 id="prTopico"></h2>
+  <!-- Site depois de entrar -->
+  <div class="app-layout" id="layout" hidden>
+    <aside class="sidebar">
+      <a href="#/" class="marca-link" aria-label="Meus Estudos · CFO 2026" data-marca></a>
+      <div class="sidebar-label">SEU ESPAÇO DE ESTUDOS</div>
+      <nav class="main-nav">
+        <a href="#/" class="nav-item" data-rota="inicio"><i data-icone="layout-dashboard" data-tam="19"></i> Início<i data-icone="chevron-right" data-tam="16" data-classe="nav-chevron"></i></a>
+        <a href="#/config" class="nav-item" data-rota="config"><i data-icone="settings-2" data-tam="19"></i> Ajustes</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="goal-icon"><i data-icone="graduation-cap" data-tam="22"></i></div>
+        <h3>Um tópico de cada vez.</h3>
+        <p>Cada passo te aproxima<br />da sua aprovação.</p>
+        <div class="sidebar-progress">
+          <span>Seu caminho até aqui</span>
+          <b id="sidebarPct">0%</b>
         </div>
-        <button type="button" class="fechar" id="prFechar" aria-label="Fechar">✕</button>
-      </header>
-      <p class="dica">Escreva com suas palavras o que você aprendeu. A IA vai dar uma nota de 0 a 10. Com nota 7 ou mais, o tópico fica <strong>concluído</strong>.</p>
-      <textarea id="prTexto" rows="10" placeholder="Meu resumo sobre este tópico..."></textarea>
-      <div class="contador"><span id="prContador">0</span> caracteres (mínimo 150)</div>
-      <div class="acoes">
-        <button type="button" class="secundario" id="prSalvar">Salvar rascunho</button>
-        <button type="button" class="primario" id="prEnviar">Enviar para avaliação</button>
+        <progress id="sidebarBarra" value="0" max="100"></progress>
+        <div class="sidebar-divider"></div>
+        <small>Feito para o seu próximo capítulo.</small>
       </div>
-      <div id="prResultado" class="resultado" hidden></div>
-    </form>
-  </dialog>
+    </aside>
+
+    <div class="app-body">
+      <header class="topbar">
+        <div class="desktop-breadcrumb">
+          Meu espaço <i data-icone="chevron-right" data-tam="14"></i> <span id="migalha">Visão geral</span>
+        </div>
+        <a href="#/" class="mobile-brand" data-marca></a>
+        <div class="topbar-right">
+          <span id="sync" class="sync" aria-live="polite"></span>
+          <span class="exam-tag"><span></span> CFO 2026</span>
+          <a href="#/config" class="avatar" id="avatar" title="Minha conta" aria-label="Minha conta"></a>
+        </div>
+      </header>
+      <main class="page-content" id="app"></main>
+      <footer class="page-footer">
+        <span>Meus Estudos · CFO 2026</span>
+        <span>Consistência hoje. Conquista amanhã. <i data-icone="arrow-up-right" data-tam="13"></i></span>
+      </footer>
+    </div>
+
+    <nav class="mobile-nav">
+      <a href="#/" data-rota="inicio"><i data-icone="layout-dashboard" data-tam="20"></i>Início</a>
+      <span class="mobile-goal"><i data-icone="check" data-tam="17"></i> Foco na aprovação</span>
+      <a href="#/config" data-rota="config"><i data-icone="settings-2" data-tam="20"></i>Ajustes</a>
+    </nav>
+  </div>
+
+  <!-- Painel do resumo (preenchido pelo app.js) -->
+  <dialog id="painelResumo" class="summary-panel" aria-labelledby="prTopico"></dialog>
 
   <script src="vendor/supabase-2.120.0.js"></script>
   <script src="materias.js"></script>
+  <script src="icones.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
