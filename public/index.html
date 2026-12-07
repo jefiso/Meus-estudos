@@ -24,7 +24,8 @@
       <a href="#/" class="marca-link" aria-label="Meus Estudos · CFO 2026" data-marca></a>
       <div class="sidebar-label">SEU ESPAÇO DE ESTUDOS</div>
       <nav class="main-nav">
-        <a href="#/" class="nav-item" data-rota="inicio"><i data-icone="layout-dashboard" data-tam="19"></i> Início<i data-icone="chevron-right" data-tam="16" data-classe="nav-chevron"></i></a>
+        <a href="#/" class="nav-item" data-rota="inicio"><i data-icone="graduation-cap" data-tam="19"></i> CFO 2026</a>
+        <a href="#/outros" class="nav-item" data-rota="outros"><i data-icone="layout-dashboard" data-tam="19"></i> Outros estudos</a>
         <a href="#/config" class="nav-item" data-rota="config"><i data-icone="settings-2" data-tam="19"></i> Ajustes</a>
       </nav>
       <div class="sidebar-bottom">
@@ -32,7 +33,7 @@
         <h3>Um tópico de cada vez.</h3>
         <p>Cada passo te aproxima<br />da sua aprovação.</p>
         <div class="sidebar-progress">
-          <span>Seu caminho até aqui</span>
+          <span id="sidebarRotulo">Seu caminho no CFO</span>
           <b id="sidebarPct">0%</b>
         </div>
         <progress id="sidebarBarra" value="0" max="100"></progress>
@@ -44,7 +45,7 @@
     <div class="app-body">
       <header class="topbar">
         <div class="desktop-breadcrumb">
-          Meu espaço <i data-icone="chevron-right" data-tam="14"></i> <span id="migalha">Visão geral</span>
+          Meu espaço <i data-icone="chevron-right" data-tam="14"></i> <span id="migalha">CFO 2026</span>
         </div>
         <a href="#/" class="mobile-brand" data-marca></a>
         <div class="topbar-right">
@@ -61,14 +62,17 @@
     </div>
 
     <nav class="mobile-nav">
-      <a href="#/" data-rota="inicio"><i data-icone="layout-dashboard" data-tam="20"></i>Início</a>
-      <span class="mobile-goal"><i data-icone="check" data-tam="17"></i> Foco na aprovação</span>
+      <a href="#/" data-rota="inicio"><i data-icone="graduation-cap" data-tam="20"></i>CFO 2026</a>
+      <a href="#/outros" data-rota="outros"><i data-icone="layout-dashboard" data-tam="20"></i>Outros estudos</a>
       <a href="#/config" data-rota="config"><i data-icone="settings-2" data-tam="20"></i>Ajustes</a>
     </nav>
   </div>
 
   <!-- Painel do resumo (preenchido pelo app.js) -->
   <dialog id="painelResumo" class="summary-panel" aria-labelledby="prTopico"></dialog>
+
+  <!-- Janelinha para criar e editar matérias e tópicos de Outros estudos -->
+  <dialog id="dlgForm" class="form-dialog" aria-label="Formulário"></dialog>
 
   <script src="vendor/supabase-2.120.0.js"></script>
   <script src="materias.js"></script>

@@ -32,6 +32,14 @@
     "redacao": ["pen-line", "rose"],
   };
 
+  // Ícones que você pode escolher para as matérias de "Outros estudos" (com a cor de cada um).
+  const ICONES_LIVRES = [
+    ["monitor", "cyan"], ["code", "violet"], ["languages", "blue"], ["calculator", "terra"],
+    ["brain", "rose"], ["briefcase", "green"], ["palette", "violet"], ["music", "rose"],
+    ["dumbbell", "terra"], ["globe", "green"], ["flask-conical", "cyan"], ["book-open", "blue"],
+  ];
+  const corDoIcone = (nome) => (ICONES_LIVRES.find(([n]) => n === nome) || [nome, "blue"])[1];
+
   // ---------- Utilidades de DOM ----------
   function el(tag, attrs, ...filhos) {
     const n = document.createElement(tag);
@@ -71,7 +79,7 @@
   }
   document.querySelectorAll("[data-marca]").forEach((a) => a.replaceChildren(marca()));
   function iconeMateria(m) {
-    const [nome, tom] = VISUAL[m.id] || ["book-open", "blue"];
+    const [nome, tom] = m.icone ? [m.icone, corDoIcone(m.icone)] : VISUAL[m.id] || ["book-open", "blue"];
     return el("span", { class: `subject-icon tone-${tom}` }, icone(nome, 22, "", 1.7));
   }
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
@@ -92,12 +100,18 @@
   }
 
   // ---------- Estado ----------
-  let estado = { topicos: {} };
+  // topicos: progresso de cada tópico (CFO e outros estudos).
+  // livres: matérias e tópicos criados por você em "Outros estudos".
+  const normalizarEstado = (d) => ({
+    topicos: d && typeof d.topicos === "object" && d.topicos ? d.topicos : {},
+    livres: d && Array.isArray(d.livres) ? d.livres : [],
+  });
+  let estado = normalizarEstado({});
   const chaveLocal = () => `${CHAVE_BASE}:${usuario.id}`;
   function carregarLocal() {
     try {
       const dados = JSON.parse(localStorage.getItem(chaveLocal()));
-      if (dados && typeof dados.topicos === "object") return dados;
+      if (dados && typeof dados.topicos === "object") return normalizarEstado(dados);
     } catch (_) { /* cópia local corrompida: ignora */ }
     return null;
   }
@@ -121,7 +135,7 @@
     const { data, error } = await sb.from("progresso").select("dados").eq("user_id", usuario.id).maybeSingle();
     if (error) { mostrarSync("erro"); console.error(error); return false; }
     if (data && data.dados && typeof data.dados.topicos === "object") {
-      estado = { topicos: data.dados.topicos };
+      estado = normalizarEstado(data.dados);
       localStorage.setItem(chaveLocal(), JSON.stringify(estado));
       mostrarSync("ok");
       return true;
@@ -130,7 +144,7 @@
     const antigo = carregarLocal() || (() => {
       try { const v1 = JSON.parse(localStorage.getItem("meus-estudos-v1")); return v1 && v1.topicos ? { topicos: v1.topicos } : null; } catch (_) { return null; }
     })();
-    if (antigo) { estado = antigo; salvar(); }
+    if (antigo) { estado = normalizarEstado(antigo); salvar(); }
     return true;
   }
   function mostrarSync(tipo) {
@@ -193,24 +207,37 @@
   // ---------- Telas ----------
   let filtro = "";
   const normalizar = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const gerarId = (prefixo) => `${prefixo}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const livres = () => estado.livres;
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
-  function telaInicio() {
-    const todos = MATERIAS.flatMap((m) => m.topicos);
-    const p = progresso(todos);
+  // Monta a grade de cartões com busca (usada no CFO e em Outros estudos).
+  function gradeComBusca(materias, area, extra) {
     const grade = el("div", { class: "subject-grid" });
     const vazio = el("div", { class: "empty-state", hidden: true });
     const busca = el("input", {
       "aria-label": "Buscar matéria ou tópico", placeholder: "Buscar matéria ou tópico…", value: filtro,
-      oninput: (e) => { filtro = e.target.value; desenharGrade(); },
+      oninput: (e) => { filtro = e.target.value; desenhar(); },
     });
-    function desenharGrade() {
+    function desenhar() {
       const f = normalizar(filtro.trim());
-      const lista = MATERIAS.filter((m) => !f || normalizar(m.nome).includes(f) || m.topicos.some((t) => normalizar(t.titulo).includes(f)));
-      grade.replaceChildren(...lista.map(cartaoMateria));
-      vazio.hidden = lista.length > 0;
+      const lista = materias.filter((m) => !f || normalizar(m.nome).includes(f) || m.topicos.some((t) => normalizar(t.titulo).includes(f)));
+      grade.replaceChildren(...lista.map((m) => cartaoMateria(m, area)), ...(!f && extra ? [extra()] : []));
+      vazio.hidden = lista.length > 0 || !f;
       vazio.textContent = `Nenhuma matéria encontrada para “${filtro}”.`;
     }
-    desenharGrade();
+    desenhar();
+    return { busca: el("div", { class: "search-field" }, icone("search", 16), busca), grade, vazio };
+  }
+  const legenda = () => el("div", { class: "legend" },
+    el("span", {}, el("i", { class: "status-dot done" }), "Concluído"),
+    el("span", {}, el("i", { class: "status-dot studied" }), "Estudado · falta o resumo"),
+    el("span", {}, el("i", { class: "status-dot" }), "Não estudado"));
+
+  function telaInicio() {
+    const todos = MATERIAS.flatMap((m) => m.topicos);
+    const p = progresso(todos);
+    const g = gradeComBusca(MATERIAS, "cfo");
     return [
       el("section", { class: "page-intro" },
         el("div", {},
@@ -224,34 +251,65 @@
           el("div", {},
             el("h2", {}, "Suas matérias ", el("span", {}, MATERIAS.length)),
             el("p", {}, "Escolha uma matéria e dê o próximo passo.")),
-          el("div", { class: "search-field" }, icone("search", 16), busca)),
-        el("div", { class: "legend" },
-          el("span", {}, el("i", { class: "status-dot done" }), "Concluído"),
-          el("span", {}, el("i", { class: "status-dot studied" }), "Estudado · falta o resumo"),
-          el("span", {}, el("i", { class: "status-dot" }), "Não estudado")),
-        grade, vazio),
+          g.busca),
+        legenda(), g.grade, g.vazio),
     ];
   }
 
-  function cartaoMateria(m) {
+  function telaOutros() {
+    const materias = livres();
+    const p = progresso(materias.flatMap((m) => m.topicos));
+    const intro = el("section", { class: "page-intro com-acao" },
+      el("div", {},
+        el("div", { class: "eyebrow" }, "SEUS ESTUDOS, DO SEU JEITO"),
+        el("h1", {}, "Outros estudos"),
+        el("p", {}, "Monte suas próprias matérias e tópicos, separados do edital do CFO.")),
+      el("button", { type: "button", class: "btn btn-primario btn-toque", onclick: () => formMateria() }, icone("plus", 16), "Nova matéria"));
+    if (!materias.length) {
+      return [intro, el("section", { class: "free-empty" },
+        el("span", { class: "subject-icon tone-blue" }, icone("folder-open", 26, "", 1.7)),
+        el("h2", {}, "Comece criando uma matéria"),
+        el("p", {}, "Por exemplo: Tecnologia, Inglês ou Programação. Depois você coloca os tópicos que quer estudar e acompanha tudo do mesmo jeito que no CFO: marca o que estudou, escreve o resumo e a IA dá a nota."),
+        el("button", { type: "button", class: "btn btn-primario btn-toque", onclick: () => formMateria() }, icone("plus", 16), "Criar minha primeira matéria"))];
+    }
+    const g = gradeComBusca(materias, "outros", () => el("button", { type: "button", class: "subject-card new-subject-card", onclick: () => formMateria() },
+      el("span", { class: "new-subject-plus" }, icone("plus", 22)), el("span", {}, "Nova matéria")));
+    return [
+      intro,
+      visaoGeral(p, "Progresso geral", ["dos seus outros estudos", `${p.concluidos} de ${p.total} tópicos`], true),
+      el("section", {},
+        el("div", { class: "section-heading" },
+          el("div", {},
+            el("h2", {}, "Suas matérias ", el("span", {}, materias.length)),
+            el("p", {}, "Escolha uma matéria e dê o próximo passo.")),
+          g.busca),
+        legenda(), g.grade, g.vazio),
+    ];
+  }
+
+  function cartaoMateria(m, area) {
     const p = progresso(m.topicos);
-    return el("a", { class: "subject-card", href: `#/materia/${m.id}`, "aria-label": `Abrir ${m.nome}` },
+    const href = area === "outros" ? `#/outros/${m.id}` : `#/materia/${m.id}`;
+    return el("a", { class: "subject-card", href, "aria-label": `Abrir ${m.nome}` },
       el("div", { class: "card-top" },
         iconeMateria(m),
-        el("span", { class: "questions-tag" }, icone("list-checks", 13), `${m.questoes} ${m.questoes === 1 ? "questão" : "questões"}`)),
+        el("span", { class: "questions-tag" }, icone("list-checks", 13),
+          area === "outros" ? plural(m.topicos.length, "tópico", "tópicos") : plural(m.questoes, "questão", "questões"))),
       el("h3", {}, m.nome),
       el("div", { class: "card-progress-label" },
         el("span", {}, el("strong", {}, p.concluidos), ` / ${p.total} concluídos`),
         el("b", {}, `${pct(p.concluidos, p.total)}%`)),
       el("progress", { value: p.concluidos, max: p.total || 1, "aria-label": `Progresso em ${m.nome}` }),
       el("div", { class: "card-footer" },
-        el("span", {}, ...(p.estudados > 0
-          ? [el("i", { class: "status-dot studied" }), `${p.estudados} aguardando resumo`]
-          : p.concluidos === p.total && p.total > 0
-            ? [icone("circle-check", 12), "Matéria concluída!"]
-            : p.concluidos > 0
-              ? [icone("circle-check", 12), "Continue de onde parou"]
-              : [icone("circle-check", 12), "Vamos começar?"])),
+        el("span", {}, ...(p.total === 0
+          ? [icone("plus", 12), "Adicione os tópicos"]
+          : p.estudados > 0
+            ? [el("i", { class: "status-dot studied" }), `${p.estudados} aguardando resumo`]
+            : p.concluidos === p.total
+              ? [icone("circle-check", 12), "Matéria concluída!"]
+              : p.concluidos > 0
+                ? [icone("circle-check", 12), "Continue de onde parou"]
+                : [icone("circle-check", 12), "Vamos começar?"])),
         icone("arrow-right", 15)));
   }
 
@@ -259,29 +317,44 @@
   const filtroTopicos = {};
   const secoesFechadas = new Set();
 
-  function telaMateria(id) {
-    const m = MATERIAS.find((x) => x.id === id);
-    if (!m) return [el("h1", {}, "Matéria não encontrada"), el("a", { class: "back-link", href: "#/" }, "Voltar ao início")];
+  function telaMateria(m, area) {
+    const livre = area === "outros";
+    if (!m) {
+      return [el("h1", {}, "Matéria não encontrada"),
+        el("a", { class: "back-link", href: livre ? "#/outros" : "#/" }, "Voltar")];
+    }
     const p = progresso(m.topicos);
     const percentual = pct(p.concluidos, p.total);
+    const acoes = livre
+      ? el("div", { class: "page-actions" },
+        el("button", { type: "button", class: "btn btn-primario btn-toque", onclick: () => formTopicos(m) }, icone("plus", 16), "Novos tópicos"),
+        el("button", { type: "button", class: "btn btn-contorno btn-toque", onclick: () => formMateria(m) }, icone("pencil", 16), "Editar matéria"))
+      : el("div", { class: "year-badge" }, icone("list-checks", 17), `${percentual}% concluído`);
     return [el("div", { class: "subject-page" },
-      el("a", { class: "back-link", href: "#/" }, icone("arrow-left", 15), "Todas as matérias"),
+      el("a", { class: "back-link", href: livre ? "#/outros" : "#/" }, icone("arrow-left", 15), livre ? "Outros estudos" : "Todas as matérias"),
       el("section", { class: "page-intro" },
         el("div", { class: "subject-title" },
           iconeMateria(m),
           el("div", {},
             el("h1", {}, m.nome),
-            el("p", {}, `${m.questoes} questões na prova · ${m.topicos.length} tópicos no edital`))),
-        el("div", { class: "year-badge" }, icone("list-checks", 17), `${percentual}% concluído`)),
-      visaoGeral(p, "Seu progresso", [`${p.concluidos} de ${p.total} tópicos`, "concluídos nesta matéria"], false),
-      el("header", { class: "subject-sticky-header", "aria-label": "Progresso da matéria" },
-        el("div", { class: "sticky-subject-name" }, m.nome),
-        el("span", { class: "sticky-subject-percent" }, `${percentual}%`),
-        el("progress", { value: p.concluidos, max: p.total || 1, "aria-label": `Progresso em ${m.nome}` })),
-      listaTopicos(m))];
+            el("p", {}, livre
+              ? `${plural(m.topicos.length, "tópico", "tópicos")} · ${percentual}% concluído`
+              : `${m.questoes} questões na prova · ${m.topicos.length} tópicos no edital`))),
+        acoes),
+      m.topicos.length
+        ? [visaoGeral(p, "Seu progresso", [`${p.concluidos} de ${p.total} tópicos`, "concluídos nesta matéria"], false),
+          el("header", { class: "subject-sticky-header", "aria-label": "Progresso da matéria" },
+            el("div", { class: "sticky-subject-name" }, m.nome),
+            el("span", { class: "sticky-subject-percent" }, `${percentual}%`),
+            el("progress", { value: p.concluidos, max: p.total || 1, "aria-label": `Progresso em ${m.nome}` })),
+          listaTopicos(m, livre)]
+        : el("section", { class: "free-empty" },
+          el("h2", {}, "Nenhum tópico ainda"),
+          el("p", {}, "Coloque aqui o que você quer estudar nesta matéria. Pode colar vários de uma vez, um por linha."),
+          el("button", { type: "button", class: "btn btn-primario btn-toque", onclick: () => formTopicos(m) }, icone("plus", 16), "Adicionar tópicos")))];
   }
 
-  function listaTopicos(m) {
+  function listaTopicos(m, livre) {
     const caixa = el("div", {});
     const filtros = [["todos", "Todos"], ["nao", "Não estudados"], ["estudado", "Falta resumo"], ["concluido", "Concluídos"]];
     const contar = (v) => m.topicos.filter((t) => v === "todos" || statusDe(t.id) === v).length;
@@ -310,21 +383,21 @@
 
     if (contar(atualF) === 0) caixa.append(el("p", { class: "empty-state", role: "status" }, "Nenhum tópico neste filtro."));
 
-    // Agrupa os tópicos pelas seções do edital (na ordem em que aparecem).
+    // Agrupa os tópicos pelas seções (na ordem em que aparecem).
     const secoes = [];
     for (const t of m.topicos) {
-      const nome = t.secao || "Conteúdo geral";
-      let s = secoes[secoes.length - 1];
-      if (!s || s.nome !== nome) { s = { nome, topicos: [] }; secoes.push(s); }
+      const nome = t.secao || (livre ? "Tópicos" : "Conteúdo geral");
+      let s = secoes.find((x) => x.nome === nome);
+      if (!s || (!livre && s !== secoes[secoes.length - 1])) { s = { nome, topicos: [] }; secoes.push(s); }
       s.topicos.push(t);
     }
     secoes.forEach((s, i) => {
       const visiveis = s.topicos.filter((t) => atualF === "todos" || statusDe(t.id) === atualF);
       if (!visiveis.length) return;
-      const chave = `${m.id}:${i}`;
+      const chave = `${m.id}:${s.nome}:${i}`;
       const aberta = !secoesFechadas.has(chave);
       const conteudo = el("div", { class: "topic-list", id: `secao-${m.id}-${i}`, hidden: !aberta },
-        visiveis.map((t) => linhaTopico(m, t)));
+        visiveis.map((t) => linhaTopico(m, t, livre)));
       const botao = el("button", {
         type: "button", class: "section-toggle", "data-state": aberta ? "open" : "closed",
         "aria-expanded": String(aberta), "aria-controls": `secao-${m.id}-${i}`,
@@ -343,7 +416,7 @@
     return caixa;
   }
 
-  function linhaTopico(m, t) {
+  function linhaTopico(m, t, livre) {
     const s = statusDe(t.id);
     const c = CLASSE[s];
     const ult = ultimaAvaliacao(t.id);
@@ -365,19 +438,157 @@
       }, bolinha);
     const rotulo = { nao: "Não estudado", estudado: "Estudado · falta o resumo", concluido: "Concluído" }[s];
     const iconeStatus = { nao: icone("circle", 10), estudado: icone("clock-3", 11), concluido: icone("circle-check", 11) }[s];
-    return el("div", { class: "topic-row" },
+    return el("div", { class: `topic-row${livre ? " editable" : ""}` },
       marcador,
       el("div", { class: "topic-info" },
         el("h3", {}, t.titulo),
         el("div", { class: "topic-badges" },
           el("span", { class: `status-badge ${c}` }, iconeStatus, rotulo),
           ult ? el("span", { class: "grade-badge" }, `Nota ${nota(ult.nota)}`) : null)),
+      livre ? el("button", {
+        type: "button", class: "btn btn-fantasma btn-toque-icone topic-more", title: "Editar tópico",
+        "aria-label": `Editar ou apagar ${t.titulo}`, onclick: () => formTopico(m, t),
+      }, icone("ellipsis", 18)) : null,
       el("button", {
         type: "button", class: "btn btn-toque-icone topic-icon-button",
         title: s === "concluido" ? "Ver resumo" : "Escrever resumo",
         "aria-label": `${s === "concluido" ? "Ver" : "Escrever"} resumo de ${t.titulo}`,
-        onclick: () => abrirResumo(m, t),
+        onclick: () => abrirResumo(m, t, livre),
       }, icone(s === "concluido" ? "eye" : "pen-line", 16)));
+  }
+
+  // ---------- Formulários de Outros estudos ----------
+  const dlgForm = document.getElementById("dlgForm");
+
+  // Abre uma janelinha com campos. aoSalvar devolve um texto de erro ou nada (deu certo).
+  function abrirFormulario({ titulo, descricao, campos, botao, aoSalvar, perigo }) {
+    const erro = el("p", { class: "form-error", role: "alert", hidden: true });
+    const valores = {};
+    const blocos = campos.map((c) => {
+      if (c.tipo === "icones") {
+        valores[c.nome] = c.valor || ICONES_LIVRES[0][0];
+        const opcoes = ICONES_LIVRES.map(([nome, tom]) => el("button", {
+          type: "button", class: `icon-choice subject-icon tone-${tom}`, "aria-pressed": String(valores[c.nome] === nome),
+          "aria-label": `Ícone ${nome}`, onclick: (e) => {
+            valores[c.nome] = nome;
+            opcoes.forEach((o) => o.setAttribute("aria-pressed", String(o === e.currentTarget)));
+          },
+        }, icone(nome, 20, "", 1.7)));
+        return el("div", { class: "form-field" }, el("span", { class: "form-label" }, c.rotulo), el("div", { class: "icon-picker" }, opcoes));
+      }
+      const id = `campo-${c.nome}`;
+      const listaId = c.sugestoes && c.sugestoes.length ? `${id}-lista` : null;
+      const entrada = c.tipo === "textarea"
+        ? el("textarea", { id, class: "form-input form-textarea", rows: 6, placeholder: c.placeholder || "" })
+        : el("input", { id, class: "form-input", type: "text", placeholder: c.placeholder || "", maxlength: 300, list: listaId });
+      entrada.value = c.valor || "";
+      valores[c.nome] = () => entrada.value;
+      return el("div", { class: "form-field" },
+        el("label", { class: "form-label", for: id }, c.rotulo),
+        entrada,
+        c.dica ? el("small", { class: "form-hint" }, c.dica) : null,
+        listaId ? el("datalist", { id: listaId }, c.sugestoes.map((v) => el("option", { value: v }))) : null);
+    });
+    const ler = () => Object.fromEntries(Object.entries(valores).map(([k, v]) => [k, typeof v === "function" ? v() : v]));
+    dlgForm.replaceChildren(el("form", { class: "form-panel", onsubmit: (e) => {
+      e.preventDefault();
+      const msg = aoSalvar(ler());
+      if (msg) { erro.textContent = msg; erro.hidden = false; return; }
+      dlgForm.close(); rotear();
+    } },
+    el("header", { class: "form-header" },
+      el("div", {}, el("h2", {}, titulo), descricao ? el("p", {}, descricao) : null),
+      el("button", { type: "button", class: "btn btn-fantasma btn-toque-icone", "aria-label": "Fechar", onclick: () => dlgForm.close() }, icone("x", 18))),
+    blocos, erro,
+    el("div", { class: "form-actions" },
+      perigo ? el("button", { type: "button", class: "btn btn-contorno btn-toque form-danger", onclick: () => {
+        if (confirm(perigo.confirmar)) { perigo.aoClicar(); dlgForm.close(); } } }, icone("trash-2", 16), perigo.rotulo) : null,
+      el("button", { type: "button", class: "btn btn-contorno btn-toque", onclick: () => dlgForm.close() }, "Cancelar"),
+      el("button", { type: "submit", class: "btn btn-primario btn-toque" }, botao))));
+    dlgForm.showModal();
+    const primeiro = dlgForm.querySelector("input, textarea");
+    if (primeiro) primeiro.focus();
+  }
+  dlgForm.addEventListener("click", (e) => { if (e.target === dlgForm) dlgForm.close(); });
+
+  function formMateria(m) {
+    abrirFormulario({
+      titulo: m ? "Editar matéria" : "Nova matéria",
+      descricao: m ? null : "Crie uma matéria para organizar algo que você quer estudar fora do CFO.",
+      campos: [
+        { nome: "nome", rotulo: "Nome da matéria", valor: m && m.nome, placeholder: "Ex.: Tecnologia" },
+        { nome: "icone", tipo: "icones", rotulo: "Ícone", valor: m && m.icone },
+      ],
+      botao: m ? "Salvar" : "Criar matéria",
+      aoSalvar: ({ nome, icone: ic }) => {
+        nome = nome.trim();
+        if (!nome) return "Dê um nome para a matéria.";
+        if (livres().some((x) => x !== m && normalizar(x.nome) === normalizar(nome))) return "Você já tem uma matéria com esse nome.";
+        if (m) { m.nome = nome; m.icone = ic; salvar(); return; }
+        const nova = { id: gerarId("livre"), nome, icone: ic, topicos: [] };
+        livres().push(nova);
+        salvar();
+        location.hash = `#/outros/${nova.id}`;
+      },
+      perigo: m ? {
+        rotulo: "Apagar matéria",
+        confirmar: `Apagar "${m.nome}" com todos os tópicos, resumos e notas? Isso não pode ser desfeito.`,
+        aoClicar: () => {
+          m.topicos.forEach((t) => delete estado.topicos[t.id]);
+          estado.livres = livres().filter((x) => x !== m);
+          salvar();
+          location.hash = "#/outros";
+        },
+      } : null,
+    });
+  }
+
+  const secoesDe = (m) => [...new Set(m.topicos.map((t) => t.secao).filter(Boolean))];
+
+  function formTopicos(m) {
+    abrirFormulario({
+      titulo: "Novos tópicos",
+      descricao: m.nome,
+      campos: [
+        { nome: "lista", tipo: "textarea", rotulo: "Tópicos", placeholder: "Um tópico por linha. Ex.:\nO que é um algoritmo\nVariáveis e tipos de dados\nEstruturas de repetição", dica: "Pode colar vários de uma vez: cada linha vira um tópico." },
+        { nome: "secao", rotulo: "Seção (opcional)", placeholder: "Ex.: Lógica de programação", dica: "Serve para agrupar os tópicos, como as seções do edital.", sugestoes: secoesDe(m) },
+      ],
+      botao: "Adicionar",
+      aoSalvar: ({ lista, secao }) => {
+        const titulos = lista.split("\n").map((l) => l.replace(/^\s*[-•*\d.)]+\s+/, "").trim()).filter(Boolean);
+        if (!titulos.length) return "Escreva pelo menos um tópico.";
+        if (titulos.length > 200) return "Coloque no máximo 200 tópicos de cada vez.";
+        titulos.forEach((titulo) => m.topicos.push({ id: gerarId("livre-t"), titulo: titulo.slice(0, 300), secao: secao.trim().slice(0, 120) || null }));
+        salvar();
+      },
+    });
+  }
+
+  function formTopico(m, t) {
+    abrirFormulario({
+      titulo: "Editar tópico",
+      descricao: m.nome,
+      campos: [
+        { nome: "titulo", rotulo: "Tópico", valor: t.titulo },
+        { nome: "secao", rotulo: "Seção (opcional)", valor: t.secao || "", sugestoes: secoesDe(m) },
+      ],
+      botao: "Salvar",
+      aoSalvar: ({ titulo, secao }) => {
+        titulo = titulo.trim();
+        if (!titulo) return "O tópico precisa de um nome.";
+        t.titulo = titulo.slice(0, 300); t.secao = secao.trim().slice(0, 120) || null;
+        salvar();
+      },
+      perigo: {
+        rotulo: "Apagar tópico",
+        confirmar: `Apagar o tópico "${t.titulo}" com o resumo e as notas?`,
+        aoClicar: () => {
+          m.topicos = m.topicos.filter((x) => x !== t);
+          delete estado.topicos[t.id];
+          salvar(); rotear();
+        },
+      },
+    });
   }
 
   function telaConfig() {
@@ -408,11 +619,11 @@
           arquivo),
         msg),
       item("rotate-ccw", "Recomeçar", "Um novo começo para seus estudos.",
-        el("p", {}, "Apaga todo o progresso e os resumos da sua conta. Exporte um backup antes de continuar."),
+        el("p", {}, "Apaga todo o progresso e os resumos da sua conta. As matérias que você criou em Outros estudos continuam, mas voltam para o zero. Exporte um backup antes de continuar."),
         el("div", { class: "settings-actions" },
           el("button", { type: "button", class: "btn btn-perigo", onclick: () => {
             if (confirm("Apagar todo o progresso? Isso não pode ser desfeito.")) {
-              estado = { topicos: {} }; salvar(); rotear();
+              estado = normalizarEstado({ livres: estado.livres }); salvar(); rotear();
             }
           } }, icone("trash-2", 16), "Apagar progresso"))))];
   }
@@ -483,7 +694,7 @@
     f.text().then((txt) => {
       const dados = JSON.parse(txt);
       if (!dados || typeof dados.topicos !== "object") throw new Error("formato");
-      estado = { topicos: dados.topicos };
+      estado = normalizarEstado(dados);
       salvar(); aviso("Backup importado com sucesso.");
     }).catch(() => aviso("Não consegui ler esse arquivo. Escolha um backup válido do Meus Estudos.", true))
       .finally(() => { e.target.value = ""; });
@@ -494,7 +705,7 @@
   let atual = null;   // { m, t, campo, enviar, salvarBtn, area }
   let avaliando = false;
 
-  function abrirResumo(m, t) {
+  function abrirResumo(m, t, livre) {
     const info = infoTopico(t.id);
     const campo = el("textarea", { id: "prTexto", class: "summary-field", placeholder: "Registre aqui o que você aprendeu sobre este tópico…" });
     campo.value = info.resumo || "";
@@ -520,7 +731,7 @@
     const enviar = el("button", { type: "button", class: "btn btn-primario btn-toque", onclick: enviarAvaliacao }, icone("send", 16), "Enviar para avaliação");
     campo.addEventListener("input", medir);
 
-    atual = { m, t, campo, enviar, salvarBtn, area };
+    atual = { m, t, campo, enviar, salvarBtn, area, livre: !!livre };
     dlg.replaceChildren(
       el("div", { class: "summary-body" },
         el("button", { type: "button", class: "btn btn-fantasma btn-toque-icone summary-close", "aria-label": "Fechar", onclick: fecharResumo }, icone("x", 18)),
@@ -573,7 +784,7 @@
       const r = await fetch("/api/avaliar", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ topicoId: atual.t.id, materia: atual.m.nome, secao: atual.t.secao, topico: atual.t.titulo, resumo: texto }),
+        body: JSON.stringify({ topicoId: atual.t.id, materia: atual.m.nome, secao: atual.t.secao, topico: atual.t.titulo, resumo: texto, area: atual.livre ? "outros" : "cfo" }),
       });
       const dados = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(dados.erro || `Erro ${r.status}`);
@@ -643,18 +854,29 @@
     layout.hidden = false;
     const hash = location.hash.replace(/^#/, "") || "/";
     const partes = hash.split("/").filter(Boolean);
-    let tela, rota = "inicio", migalha = "Visão geral";
-    if (partes[0] === "materia") { tela = telaMateria(partes[1]); migalha = "Matéria"; }
-    else if (partes[0] === "config") { tela = telaConfig(); rota = "config"; migalha = "Ajustes"; }
+    let tela, rota = "inicio", migalha = "CFO 2026", titulo = "Início";
+    if (partes[0] === "materia") {
+      const m = MATERIAS.find((x) => x.id === partes[1]);
+      tela = telaMateria(m, "cfo"); migalha = "CFO 2026 · Matéria"; titulo = m ? m.nome : "Matéria";
+    } else if (partes[0] === "outros") {
+      rota = "outros"; migalha = "Outros estudos"; titulo = "Outros estudos";
+      if (partes[1]) {
+        const m = livres().find((x) => x.id === partes[1]);
+        tela = telaMateria(m, "outros"); migalha = "Outros estudos · Matéria"; titulo = m ? m.nome : "Matéria";
+      } else tela = telaOutros();
+    } else if (partes[0] === "config") { tela = telaConfig(); rota = "config"; migalha = "Ajustes"; titulo = "Ajustes"; }
     else tela = telaInicio();
     document.querySelectorAll("[data-rota]").forEach((a) => a.classList.toggle("active", a.dataset.rota === rota));
     document.getElementById("migalha").textContent = migalha;
-    const geral = progresso(MATERIAS.flatMap((m) => m.topicos));
+    // Barra lateral: progresso da área aberta (CFO ou Outros estudos).
+    const outros = rota === "outros";
+    const geral = progresso((outros ? livres() : MATERIAS).flatMap((m) => m.topicos));
     const pg = pct(geral.concluidos, geral.total);
+    document.getElementById("sidebarRotulo").textContent = outros ? "Outros estudos" : "Seu caminho no CFO";
     document.getElementById("sidebarPct").textContent = `${pg}%`;
     document.getElementById("sidebarBarra").value = pg;
     document.getElementById("avatar").textContent = (usuario.email || "?").slice(0, 1).toUpperCase();
-    document.title = (migalha === "Matéria" ? (MATERIAS.find((x) => x.id === partes[1]) || {}).nome || "Matéria" : migalha === "Visão geral" ? "Início" : migalha) + " · Meus Estudos · CFO 2026";
+    document.title = `${titulo} · Meus Estudos`;
     // Mantém a posição da tela ao marcar um tópico (só volta ao topo ao trocar de página).
     const y = window.scrollY;
     document.getElementById("app").replaceChildren(...tela);
@@ -664,7 +886,7 @@
 
   // Ao voltar para a aba, busca o progresso mais recente (ex.: estudou no celular, abriu no computador).
   document.addEventListener("visibilitychange", async () => {
-    if (document.visibilityState === "visible" && usuario && !timerNuvem && !dlg.open) {
+    if (document.visibilityState === "visible" && usuario && !timerNuvem && !dlg.open && !dlgForm.open) {
       await baixarNuvem(); rotear();
     }
   });
@@ -672,8 +894,8 @@
   async function entrou(user) {
     if (usuario && user && usuario.id === user.id) return;
     usuario = user;
-    if (!usuario) { estado = { topicos: {} }; rotear(); return; }
-    estado = carregarLocal() || { topicos: {} };
+    if (!usuario) { estado = normalizarEstado({}); rotear(); return; }
+    estado = carregarLocal() || normalizarEstado({});
     rotear();                // mostra a cópia local na hora
     await baixarNuvem();     // e atualiza com a nuvem
     rotear();
