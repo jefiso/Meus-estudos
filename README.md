@@ -23,13 +23,63 @@ supabase/schema.sql  tabelas e regras de acesso do banco
 vercel.json          configuração da hospedagem
 ```
 
+### O caminho de uma avaliação
+
+1. Você escreve o resumo de um tópico e clica em enviar.
+2. O navegador manda o resumo para `/api/avaliar`, junto com o token de login do Supabase (uma espécie de "crachá" temporário que prova quem você é). A chave do Claude **não** está no navegador.
+3. A função `api/avaliar.js`, que roda no servidor da Vercel, confere:
+   - se o token é válido (se você está logado);
+   - se o seu e-mail está na lista `EMAILS_PERMITIDOS`;
+   - se você ainda não passou do limite por hora e por dia (contando as avaliações salvas no banco).
+4. Só depois disso o servidor chama o Claude usando a chave guardada na variável `ANTHROPIC_API_KEY`.
+5. O Claude devolve nota, comentário, pontos fortes e melhorias. O servidor repassa isso ao navegador, e com nota 7 ou mais o tópico vira **Concluído**.
+
+O progresso (o estado de cada tópico) é salvo direto do navegador no Supabase. As regras do banco (RLS, em `supabase/schema.sql`) garantem que cada conta só enxerga e altera os próprios dados.
+
 ## Segurança
 
-- A chave do Claude (`ANTHROPIC_API_KEY`) fica só no servidor da Vercel. Ela não aparece no código nem no navegador.
+### Explicar como o site funciona não o deixa inseguro
+
+Este README descreve o funcionamento do site de propósito. A segurança **não** depende de esconder como ele funciona (o código já é visível no repositório). Ela depende de três coisas que ninguém consegue ver:
+
+1. **As chaves secretas**, que ficam só nas variáveis de ambiente da Vercel.
+2. **O login**, feito pelo Supabase, com a lista de e-mails permitidos.
+3. **As regras do banco (RLS)**, que valem mesmo que alguém mexa no navegador.
+
+### O que é segredo e o que pode ser público
+
+| Item | Pode aparecer no código ou no navegador? | Onde fica |
+|---|---|---|
+| `ANTHROPIC_API_KEY` (chave do Claude) | **Não, nunca.** Quem tiver essa chave gasta os seus créditos. | Só nas variáveis de ambiente da Vercel (e no seu `.env.local`, se rodar no computador) |
+| Chave `secret` / `service_role` do Supabase | **Não, nunca.** Ela ignora as regras do banco. | O site não usa. Não coloque em lugar nenhum |
+| Senha do banco do Supabase | **Não.** | Só no seu gerenciador de senhas. O site não usa |
+| `SUPABASE_URL` e chave `publishable`/`anon` | Sim, foram feitas para ser públicas. Quem protege os dados é o RLS | Variáveis da Vercel, entregues ao navegador por `api/config.js` |
+| `EMAILS_PERMITIDOS`, limites | Não são secretos, mas ficam nas variáveis para você mudar sem mexer no código | Variáveis da Vercel |
+
+### Proteções que já existem
+
+- A chave do Claude fica só no servidor da Vercel. Ela não aparece no código, no GitHub nem no navegador.
 - Só quem estiver logado **e** tiver o e-mail na lista `EMAILS_PERMITIDOS` consegue usar a IA.
 - O banco tem regras (RLS): cada pessoa só lê e altera o próprio progresso.
 - Cada avaliação fica registrada no banco sem permissão de apagar, então o limite por hora e por dia não pode ser burlado pelo navegador.
-- Recomendado: no Console da Anthropic, em *Settings → Limits*, coloque um limite mensal de gastos.
+- O texto do resumo é tratado só como conteúdo a avaliar: instruções escritas dentro dele são ignoradas pela IA.
+- O `.gitignore` bloqueia arquivos `.env`, `.env.local` e parecidos, para que uma chave não seja enviada ao GitHub por engano. O arquivo `.env.example` mostra os nomes das variáveis, **sem** valores.
+
+### Cuidados que dependem de você
+
+- **Nunca** cole a chave do Claude no código, no README, em issues, em prints ou em mensagens. Se precisar mostrar a configuração, use o `.env.example`, que não tem valores.
+- No Console da Anthropic, em *Settings → Limits*, coloque um **limite mensal de gastos**. Assim, mesmo no pior caso, o prejuízo tem teto.
+- Depois de criar a sua conta, desligue novos cadastros no Supabase (passo 3 de "Como colocar no ar").
+- Antes de cada commit, confira com `git status` que nenhum arquivo `.env` aparece na lista.
+
+### Se a chave vazar (ou se você desconfiar)
+
+Apagar a chave do arquivo **não basta**, porque ela continua no histórico do Git e pode já ter sido copiada. Faça assim:
+
+1. Em <https://console.anthropic.com/settings/keys>, **desative/apague** a chave vazada.
+2. Crie uma chave nova.
+3. Na Vercel, em **Settings → Environment Variables**, troque o valor de `ANTHROPIC_API_KEY` e faça **Redeploy**.
+4. Confira em *Usage* no Console da Anthropic se houve gasto estranho.
 
 ## Como colocar no ar
 
@@ -66,8 +116,11 @@ Toda vez que um commit novo chegar no GitHub, a Vercel publica a nova versão so
 
 ```bash
 npm install
-npx vercel dev      # precisa das variáveis num arquivo .env.local
+cp .env.example .env.local   # depois abra o .env.local e preencha as chaves
+npx vercel dev
 ```
+
+O `.env.local` fica só no seu computador: o `.gitignore` impede que ele vá para o GitHub. Se preferir, `npx vercel env pull .env.local` baixa as variáveis que já estão na Vercel.
 
 ## Editar as matérias
 
