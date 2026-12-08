@@ -16,6 +16,7 @@ public/              site (HTML, CSS e JavaScript puro, sem build)
   style.css
   app.js             telas, login, progresso e painel de resumo
   materias.js        lista de matérias e tópicos do edital
+  questoes.js        questões de treino (com gabarito) das matérias do CFO
   vendor/            biblioteca do Supabase (servida pelo próprio site)
 api/avaliar.js       função de servidor que confere o login e o limite e chama o Claude
 api/config.js        entrega ao navegador o endereço e a chave pública do Supabase

@@ -1825,3 +1825,75 @@ dialog.form-dialog::backdrop { background: var(--overlay); }
   .page-intro.com-acao { flex-direction: column; align-items: stretch; }
   .mobile-nav a { padding: 7px 12px; }
 }
+
+/* ---------- Questões de treino ---------- */
+.subject-tabs {
+  display: flex; gap: 4px; margin: 4px 0 22px; border-bottom: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none;
+}
+.subject-tab {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
+  margin-bottom: -1px; border-bottom: 2px solid transparent; text-decoration: none;
+  font-size: 13px; font-weight: 500; color: var(--muted-foreground); white-space: nowrap;
+}
+.subject-tab:hover { color: var(--primary); }
+.subject-tab[aria-current="page"] { color: var(--primary); border-bottom-color: var(--primary); }
+.subject-tab[aria-current="page"] .filter-count { background: var(--primary); color: var(--primary-foreground); }
+.subject-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 6px; }
+
+.status-dot.wrong { background: var(--destructive); }
+.status-badge.wrong { background: color-mix(in oklab, var(--destructive) 10%, var(--card)); color: var(--destructive); }
+
+.questions-note {
+  display: flex; gap: 12px; align-items: flex-start; margin-top: 20px; padding: 13px 16px;
+  border-radius: 8px; background: var(--primary-soft); color: var(--foreground); font-size: 12px; line-height: 1.6;
+}
+.questions-note .steps-hint-icon { color: var(--primary); margin-top: 1px; }
+.questions-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.questions-toolbar .btn { margin-top: 20px; }
+.zerar-confirmar { border-color: var(--destructive) !important; color: var(--destructive); }
+
+.question-list { display: grid; gap: 12px; }
+.question-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  padding: 18px 20px; box-shadow: var(--shadow-card); scroll-margin-top: 20px;
+}
+.question-card.certa { border-left: 3px solid var(--success); }
+.question-card.errada { border-left: 3px solid var(--destructive); }
+.question-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.question-head .status-badge { margin-top: 0; margin-left: auto; }
+.question-number { font-size: 12px; font-weight: 650; color: var(--primary); }
+.question-theme {
+  font-size: 10px; padding: 3px 8px; border-radius: 999px; background: var(--secondary); color: var(--muted-foreground);
+}
+.question-text { margin: 12px 0 14px; font-size: 14px; line-height: 1.6; font-weight: 500; }
+.question-options { display: grid; gap: 8px; }
+.question-option {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 12px;
+  width: 100%; min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; font-size: 13px; line-height: 1.5;
+  color: var(--foreground); background: var(--background); border: 1px solid var(--border); border-radius: 8px;
+  cursor: pointer; transition: border-color .15s, background-color .15s;
+}
+.question-option:hover:not(:disabled) { border-color: var(--primary); background: var(--primary-soft); }
+.question-option:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.question-option:disabled { cursor: default; }
+.option-letter {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--card); font-size: 12px; font-weight: 650; color: var(--muted-foreground);
+}
+.question-option.correct { border-color: var(--success); background: var(--success-soft); }
+.question-option.correct .option-letter { background: var(--success); border-color: var(--success); color: var(--card); }
+.question-option.wrong { border-color: var(--destructive); background: color-mix(in oklab, var(--destructive) 8%, var(--card)); }
+.question-option.wrong .option-letter { background: var(--destructive); border-color: var(--destructive); color: var(--card); }
+.question-option.faded { opacity: .6; }
+.question-answer {
+  margin-top: 14px; padding: 12px 14px; border-radius: 8px; background: var(--secondary);
+  font-size: 12.5px; line-height: 1.65; display: grid; gap: 8px; justify-items: start;
+}
+.question-answer .btn { margin-left: -8px; color: var(--muted-foreground); }
+@media (max-width: 700px) {
+  .question-card { padding: 15px 14px; }
+  .question-text { font-size: 14px; }
+  .questions-toolbar .btn { width: 100%; margin-top: 12px; }
+  .subject-tab { flex: 1; justify-content: center; padding: 0 8px; }
+}

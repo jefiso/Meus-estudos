@@ -13,6 +13,7 @@
   const NOTA_MINIMA = 7;
   const MIN_CARACTERES = 150;
   const MATERIAS = window.MATERIAS || [];
+  const QUESTOES = window.QUESTOES || {};
   const ICONES = window.ICONES || {};
 
   // Ícone e cor de cada matéria (do protótipo).
@@ -102,9 +103,11 @@
   // ---------- Estado ----------
   // topicos: progresso de cada tópico (CFO e outros estudos).
   // livres: matérias e tópicos criados por você em "Outros estudos".
+  // questoes: alternativa que você marcou em cada questão de treino.
   const normalizarEstado = (d) => ({
     topicos: d && typeof d.topicos === "object" && d.topicos ? d.topicos : {},
     livres: d && Array.isArray(d.livres) ? d.livres : [],
+    questoes: d && typeof d.questoes === "object" && d.questoes && !Array.isArray(d.questoes) ? d.questoes : {},
   });
   let estado = normalizarEstado({});
   const chaveLocal = () => `${CHAVE_BASE}:${usuario.id}`;
@@ -317,6 +320,18 @@
   const filtroTopicos = {};
   const secoesFechadas = new Set();
 
+  // Abas "Tópicos do edital" e "Questões" (só nas matérias do CFO que têm questões).
+  function abasMateria(m, aba) {
+    const qs = QUESTOES[m.id];
+    if (!qs || !qs.length) return null;
+    const aba1 = (id, href, ic, rotulo, n) => el("a", {
+      class: "subject-tab", href, "aria-current": aba === id ? "page" : null,
+    }, icone(ic, 16), rotulo, el("span", { class: "filter-count" }, n));
+    return el("nav", { class: "subject-tabs", "aria-label": `Seções de ${m.nome}` },
+      aba1("topicos", `#/materia/${m.id}`, "list-checks", "Tópicos do edital", m.topicos.length),
+      aba1("questoes", `#/materia/${m.id}/questoes`, "circle-check", "Questões", qs.length));
+  }
+
   function telaMateria(m, area) {
     const livre = area === "outros";
     if (!m) {
@@ -341,6 +356,7 @@
               ? `${plural(m.topicos.length, "tópico", "tópicos")} · ${percentual}% concluído`
               : `${m.questoes} questões na prova · ${m.topicos.length} tópicos no edital`))),
         acoes),
+      livre ? null : abasMateria(m, "topicos"),
       m.topicos.length
         ? [visaoGeral(p, "Seu progresso", [`${p.concluidos} de ${p.total} tópicos`, "concluídos nesta matéria"], false),
           el("header", { class: "subject-sticky-header", "aria-label": "Progresso da matéria" },
@@ -455,6 +471,157 @@
         "aria-label": `${s === "concluido" ? "Ver" : "Escrever"} resumo de ${t.titulo}`,
         onclick: () => abrirResumo(m, t, livre),
       }, icone(s === "concluido" ? "eye" : "pen-line", 16)));
+  }
+
+  // ---------- Questões de treino ----------
+  const LETRAS = ["A", "B", "C", "D", "E", "F"];
+  const filtroQuestoes = {};
+  // Ordem das alternativas: embaralhada, mas sempre igual para a mesma questão.
+  // (No questoes.js a primeira alternativa é a correta.)
+  function ordemAlternativas(q) {
+    let h = 2166136261;
+    for (const c of q.id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    const aleatorio = () => {
+      h = (h + 0x6d2b79f5) | 0;
+      let t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const ordem = q.alternativas.map((_, i) => i);
+    for (let i = ordem.length - 1; i > 0; i--) {
+      const j = Math.floor(aleatorio() * (i + 1));
+      [ordem[i], ordem[j]] = [ordem[j], ordem[i]];
+    }
+    return ordem;
+  }
+  const respostaDe = (q) => {
+    const r = estado.questoes[q.id];
+    return Number.isInteger(r) && r >= 0 && r < q.alternativas.length ? r : null;
+  };
+  const situacaoQuestao = (q) => {
+    const r = respostaDe(q);
+    return r === null ? "nao" : r === 0 ? "certa" : "errada";
+  };
+
+  function telaQuestoes(m) {
+    const qs = QUESTOES[m.id] || [];
+    const contar = (v) => qs.filter((q) => v === "todas" || situacaoQuestao(q) === v).length;
+    const certas = contar("certa"), erradas = contar("errada");
+    const respondidas = certas + erradas;
+    const aproveitamento = pct(certas, respondidas);
+    const atualF = filtroQuestoes[m.id] || "todas";
+    const filtros = [["todas", "Todas"], ["nao", "Não respondidas"], ["errada", "Erradas"], ["certa", "Certas"]];
+    const classeF = { nao: "", errada: "wrong", certa: "done" };
+
+    const resumo = el("section", { class: "overview", "aria-label": "Seu desempenho nas questões" },
+      el("div", { class: "overall" },
+        anel(aproveitamento),
+        el("div", {}, el("h2", {}, "Aproveitamento"),
+          el("p", {}, respondidas ? `${certas} de ${respondidas} respondidas` : "Responda para ver", el("br"), "com acerto"))),
+      ...[["done", "Certas", certas], ["wrong", "Erradas", erradas], ["", "Não respondidas", qs.length - respondidas]]
+        .map(([c, rotulo, v]) => el("div", { class: "stat" },
+          el("span", { class: "stat-label" }, el("i", { class: `status-dot ${c}` }), rotulo), el("strong", {}, v))));
+
+    let confirmar = false;
+    const zerar = el("button", {
+      type: "button", class: "btn btn-contorno btn-toque", disabled: !respondidas,
+      onclick: () => {
+        if (!confirmar) { confirmar = true; zerar.lastChild.textContent = "Confirmar: apagar respostas"; zerar.classList.add("zerar-confirmar"); return; }
+        for (const q of qs) delete estado.questoes[q.id];
+        salvar(); rotear();
+      },
+    }, icone("rotate-ccw", 16), el("span", {}, "Zerar respostas"));
+
+    const caixa = el("div", {});
+    caixa.append(el("aside", { class: "questions-note" }, icone("lightbulb", 18, "steps-hint-icon"),
+      el("p", {}, "Questões de treino sobre os temas da apostila de História do Brasil: Colônia, Império e República. Toque numa alternativa para ver se acertou e a explicação. Suas respostas ficam salvas.")));
+    caixa.append(el("div", { class: "questions-toolbar" },
+      el("div", { class: "topic-filters", role: "group", "aria-label": "Filtrar questões" },
+        filtros.map(([v, rotulo]) => el("button", {
+          type: "button", class: "topic-filter", "aria-pressed": String(atualF === v),
+          onclick: () => { filtroQuestoes[m.id] = v; rotear(); },
+        }, v !== "todas" ? el("i", { class: `status-dot ${classeF[v]}`, "aria-hidden": "true" }) : null,
+        rotulo, el("span", { class: "filter-count" }, contar(v))))),
+      zerar));
+    if (contar(atualF) === 0) {
+      caixa.append(el("p", { class: "empty-state", role: "status" },
+        atualF === "errada" ? "Nenhuma questão errada. Muito bem!" : "Nenhuma questão neste filtro."));
+    }
+
+    const grupos = [];
+    qs.forEach((q, i) => {
+      let g = grupos.find((x) => x.nome === q.grupo);
+      if (!g) { g = { nome: q.grupo, itens: [] }; grupos.push(g); }
+      g.itens.push([q, i + 1]);
+    });
+    grupos.forEach((g, gi) => {
+      const visiveis = g.itens.filter(([q]) => atualF === "todas" || situacaoQuestao(q) === atualF);
+      if (!visiveis.length) return;
+      const chave = `q:${m.id}:${g.nome}`;
+      const aberta = !secoesFechadas.has(chave);
+      const conteudo = el("div", { class: "question-list", id: `qsecao-${m.id}-${gi}`, hidden: !aberta },
+        visiveis.map(([q, n]) => cartaoQuestao(q, n)));
+      const certasG = g.itens.filter(([q]) => situacaoQuestao(q) === "certa").length;
+      const botao = el("button", {
+        type: "button", class: "section-toggle", "data-state": aberta ? "open" : "closed",
+        "aria-expanded": String(aberta), "aria-controls": `qsecao-${m.id}-${gi}`,
+        onclick: () => {
+          const abrir = conteudo.hidden;
+          conteudo.hidden = !abrir;
+          botao.dataset.state = abrir ? "open" : "closed";
+          botao.setAttribute("aria-expanded", String(abrir));
+          if (abrir) secoesFechadas.delete(chave); else secoesFechadas.add(chave);
+        },
+      }, el("span", { class: "section-name" }, g.nome),
+      el("span", { class: "section-count" }, `${certasG}/${g.itens.length} certas`),
+      icone("chevron-down", 17, "section-chevron"));
+      caixa.append(el("div", { class: "topic-section" }, el("h2", {}, botao), conteudo));
+    });
+
+    const percentual = pct(progresso(m.topicos).concluidos, m.topicos.length);
+    return [el("div", { class: "subject-page" },
+      el("a", { class: "back-link", href: "#/" }, icone("arrow-left", 15), "Todas as matérias"),
+      el("section", { class: "page-intro" },
+        el("div", { class: "subject-title" },
+          iconeMateria(m),
+          el("div", {},
+            el("h1", {}, m.nome),
+            el("p", {}, `${plural(qs.length, "questão", "questões")} de treino · ${plural(respondidas, "respondida", "respondidas")}`))),
+        el("div", { class: "year-badge" }, icone("list-checks", 17), `${percentual}% do edital concluído`)),
+      abasMateria(m, "questoes"),
+      resumo,
+      caixa)];
+  }
+
+  function cartaoQuestao(q, n) {
+    const r = respostaDe(q);
+    const respondida = r !== null;
+    const ordem = ordemAlternativas(q);
+    const letraCerta = LETRAS[ordem.indexOf(0)];
+    const sit = situacaoQuestao(q);
+    const alternativas = el("div", { class: "question-options", role: "group", "aria-label": `Alternativas da questão ${n}` },
+      ordem.map((orig, pos) => {
+        const estadoAlt = !respondida ? "" : orig === 0 ? "correct" : orig === r ? "wrong" : "faded";
+        return el("button", {
+          type: "button", class: `question-option ${estadoAlt}`.trim(), disabled: respondida,
+          "aria-label": `${LETRAS[pos]}) ${q.alternativas[orig]}${estadoAlt === "correct" ? " (correta)" : estadoAlt === "wrong" ? " (sua resposta, errada)" : ""}`,
+          onclick: () => { estado.questoes[q.id] = orig; salvar(); rotear(); },
+        }, el("span", { class: "option-letter" },
+          estadoAlt === "correct" ? icone("check", 14, "", 3) : estadoAlt === "wrong" ? icone("x", 14, "", 3) : LETRAS[pos]),
+        el("span", { class: "option-text" }, q.alternativas[orig]));
+      }));
+    return el("article", { class: `question-card ${sit}`, id: `questao-${q.id}` },
+      el("header", { class: "question-head" },
+        el("span", { class: "question-number" }, `Questão ${n}`),
+        el("span", { class: "question-theme" }, q.tema),
+        respondida ? el("span", { class: `status-badge ${sit === "certa" ? "done" : "wrong"}` },
+          icone(sit === "certa" ? "circle-check" : "circle-alert", 11), sit === "certa" ? "Você acertou" : "Você errou") : null),
+      el("p", { class: "question-text" }, q.enunciado),
+      alternativas,
+      respondida ? el("div", { class: "question-answer", role: "status" },
+        el("p", {}, el("strong", {}, `Gabarito: ${letraCerta}. `), q.explicacao),
+        el("button", { type: "button", class: "btn btn-fantasma btn-p", onclick: () => { delete estado.questoes[q.id]; salvar(); rotear(); } },
+          icone("rotate-ccw", 14), "Responder de novo")) : null);
   }
 
   // ---------- Formulários de Outros estudos ----------
@@ -857,7 +1024,11 @@
     let tela, rota = "inicio", migalha = "CFO 2026", titulo = "Início";
     if (partes[0] === "materia") {
       const m = MATERIAS.find((x) => x.id === partes[1]);
-      tela = telaMateria(m, "cfo"); migalha = "CFO 2026 · Matéria"; titulo = m ? m.nome : "Matéria";
+      if (m && partes[2] === "questoes" && (QUESTOES[m.id] || []).length) {
+        tela = telaQuestoes(m); migalha = "CFO 2026 · Questões"; titulo = `Questões de ${m.nome}`;
+      } else {
+        tela = telaMateria(m, "cfo"); migalha = "CFO 2026 · Matéria"; titulo = m ? m.nome : "Matéria";
+      }
     } else if (partes[0] === "outros") {
       rota = "outros"; migalha = "Outros estudos"; titulo = "Outros estudos";
       if (partes[1]) {
